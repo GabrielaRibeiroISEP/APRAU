@@ -42,7 +42,18 @@ Na biblioteca `pygam` há três tipos de termo, que o notebook escolhe consoante
 
 ### O parâmetro λ (lambda)
 
-Uma curva muito flexível pode serpentear para passar por todos os pontos, incluindo o ruído. O **λ** é o travão: quanto maior, mais a curva é obrigada a ser suave (no limite, uma reta); quanto menor, mais livre. O modelo escolhe o λ sozinho numa pequena lista de valores (`gridsearch`).
+Uma curva muito flexível pode serpentear para passar por todos os pontos, incluindo o ruído. O **λ** é o travão: quanto maior, mais a curva é obrigada a ser suave (no limite, uma reta); quanto menor, mais livre. O modelo escolhe o λ sozinho numa pequena lista de valores (`gridsearch`, explicado a seguir).
+
+### Gridsearch (procura em grelha)
+
+É a forma de escolher o λ. Em vez de adivinhar, experimentam-se vários valores e fica-se com o melhor. No notebook, `LogisticGAM(...).gridsearch(X, y, lam=LAM_GRID)` faz isto:
+
+1. Testa os valores de `LAM_GRID` (5 valores entre 0,1 e 1000, em escala logarítmica).
+2. Ajusta um GAM com cada valor.
+3. Calcula para cada um uma nota de erro que também penaliza a complexidade (o UBRE), usando só os dados de treino.
+4. Guarda o modelo com a melhor nota. O λ escolhido fica em `gam.lam`.
+
+O `pygam` escolhe um único λ para todas as variáveis, não um por variável. Neste trabalho escolhe sempre o valor mais baixo da grelha (0,1), que é o extremo. A secção 6.4 testa por isso λ mais baixos (0,01 e 0,001) e um λ fixo, para ver se isso causa sobreajuste (ver a secção 8 sobre o que acontece se se alargar a grelha).
 
 ### Graus de liberdade efetivos (EDoF)
 
@@ -96,12 +107,12 @@ O Lasso é um método da tarefa 5 que serve para escolher variáveis: ajusta uma
 
 ## 5. A parte do sobreajuste e dos 10%
 
-O professor falou (oralmente) de um limite de 10% e de o modelo não poder prever "tão bem" todos os pontos. Não encontrei esse número no enunciado nem nos slides, por isso **escrevi no notebook, de forma explícita, o critério que usei**: a perda relativa do treino para a validação (ou teste) tem de ser inferior a 10%. A conta é $(\text{treino} - \text{validação}) / \text{treino}$. Por exemplo, se o ROC-AUC é 0,99 no treino e 0,96 na validação, a perda é $0{,}03 / 0{,}99 \approx 3\%$. Se o professor se referia a outra coisa, a tabela permite recalcular.
+O professor falou (oralmente) de um limite de 10% na diferença entre o desempenho no treino e no teste: se o modelo acerta 100% no treino e 85% no teste, está a decorar o treino, e o objetivo é que os dois valores fiquem próximos. Não encontrei esse número no enunciado nem nos slides, por isso **escrevi no notebook, de forma explícita, o critério**: a diferença treino − teste tem de ser inferior a 10 pontos percentuais, no ROC-AUC, na Balanced accuracy e no F1. Por exemplo, um ROC-AUC de 0,993 no treino e 0,984 no teste dá uma diferença de 0,9 pontos; o caso de 100% contra 85% daria 15 pontos e não cumpriria. O notebook mostra também a perda relativa e a diferença treino-validação cruzada, para o caso de o professor se referir a outra medida.
 
 Fiz quatro verificações:
 
-1. **A diferença treino-validação-teste, nas três hipóteses.** O pior caso é 4,0% (o F1 de `HY vs resto`), no teste é no máximo 2,4%. Em pontos absolutos, no máximo 3,2. Está bem abaixo de 10%. Em vários casos o teste saiu até melhor do que o treino, o que é ruído normal com apenas 400 doentes.
-2. **O efeito de λ.** Testei vários λ (mais rígidos e mais livres). A validação não piora quando o modelo fica mais livre; pelo contrário, melhora um pouco. Logo, o λ escolhido não é o que provoca sobreajuste.
+1. **A diferença treino-teste, nas três hipóteses.** O pior caso do GAM é 2,3 pontos (o F1 de `DI vs resto`: 0,952 no treino e 0,929 no teste), bem abaixo de 10 pontos; em termos relativos são 2,4%. Na validação cruzada a perda relativa é no máximo 4,0%. Em vários casos o teste saiu até melhor do que o treino, o que é ruído normal com apenas 400 doentes. O notebook tem um gráfico com o treino e o teste lado a lado e outro com a diferença e a linha dos 10 pontos.
+2. **O efeito de λ.** Testei vários λ (mais rígidos e mais livres). Em λ = 0,01 a validação até melhora (Log-loss 0,059 contra 0,075 com λ = 0,1); só piora um pouco em λ = 0,001 (0,072), onde o treino continua a melhorar e a validação já não. Logo, o λ escolhido (0,1) não é o que provoca sobreajuste.
 3. **A curva de aprendizagem.** Treina-se com 128, 256, ... até 1280 doentes. Com poucos doentes o modelo generaliza pior (diferença de 3,2%); com todos, a diferença fecha (0,4%) e a validação ainda sobe. É o comportamento de um modelo que beneficia de mais dados, e não de um que decora.
 4. **Os controlos.** Primeiro, baralhei as etiquetas dos doentes (agora não há nada a aprender). O modelo normal não aprende nada útil (ROC-AUC de 0,56 no treino e 0,52 na validação, perto do acaso). Se o modelo for obrigado a ser muito livre (λ fixo no valor mais baixo), já consegue decorar algum ruído (0,64 no treino), mas na validação fica no acaso (0,49). Ou seja, o modelo *tem* capacidade para sobreajustar, e a validação denuncia-o; com as etiquetas verdadeiras isso não acontece. Segundo, treinei um modelo só com a `HbA1c_level`, e deu ROC-AUC 0,982.
 
@@ -120,7 +131,7 @@ Fiz quatro verificações:
 | GAM contra regressão logística, probabilidades | Log-loss 0,074 contra 0,103, melhor nas 15 divisões (significativo) |
 | GAM contra regressão logística, discriminação | ROC-AUC 0,989 contra 0,982, melhor nas 15 divisões, mas sem significância (p = 0,053) |
 | No teste (400 doentes, 66 `DI`) | ROC-AUC 0,984 (GAM) contra 0,978 (LR); os dois encontram 59 dos 66 `DI`; GAM com 2 falsos positivos, LR com 6 |
-| Sobreajuste? | Perda máxima de 4,0% (limite 10%); controlos não mostram memorização |
+| Sobreajuste? | Diferença treino-teste máxima de 2,3 pontos (limite 10); controlos não mostram memorização |
 
 Em resumo: para `DI`, uma regressão logística simples já discrimina muito bem. O GAM acrescenta um ganho moderado e consistente, sobretudo na qualidade das probabilidades. O custo é uma interpretação mais difícil e a necessidade de verificar o sobreajuste.
 
@@ -138,7 +149,7 @@ O logit é a escala em que os efeitos se somam. 0 significa "sem efeito"; +1 mul
 
 **Como escolheste os preditores?** Usei o Lasso da tarefa 5, como pede o enunciado, com o `C = 0,05` escolhido por validação cruzada no treino. Ficaram 18 variáveis; retirei duas que são a idade escrita de outra forma, e ficaram 16.
 
-**Para que serve o λ e como o escolheste?** Controla quão suave é a curva. Foi escolhido por `gridsearch` dentro de cada partição de treino, sem olhar à de validação. O valor escolhido (0,1) é o mais baixo da grelha, mas mostrei que valores ainda mais baixos não pioram a validação, por isso não há sobreajuste por causa disso.
+**Para que serve o λ e como o escolheste?** Controla quão suave é a curva. Foi escolhido por `gridsearch` dentro de cada partição de treino, sem olhar à de validação. O valor escolhido (0,1) é o mais baixo da grelha. Testei λ mais baixos à parte: 0,01 dá uma validação um pouco melhor e 0,001 já é pior, por isso não há sobreajuste por causa do 0,1. Alargar a grelha do `gridsearch` não resolve, porque ele volta a escolher o valor mais baixo (ver secção 8).
 
 **Que variáveis têm efeito não linear?** Só a `HbA1c_level`, de forma ligeira, é estatisticamente necessária. As outras cinco contínuas são compatíveis com retas. O `alcohol_intake` mostra um U, que se explica por os `DI` terem a mesma média mas maior dispersão.
 
@@ -146,7 +157,7 @@ O logit é a escala em que os efeitos se somam. 0 significa "sem efeito"; +1 mul
 
 **Porque é que o GAM não é muito melhor do que a regressão logística?** Porque a `HbA1c` já separa quase tudo e é quase uma reta, e a regressão logística aproveita isso. O ganho do GAM está sobretudo na qualidade das probabilidades (log-loss), não na capacidade de ordenar doentes.
 
-**Como sabes que não há sobreajuste?** Quatro razões: a perda treino-validação é no máximo 4%, e no teste 2,4%; a validação não piora com modelos mais livres; a curva de aprendizagem fecha com mais dados; e com etiquetas baralhadas o modelo fica ao nível do acaso na validação.
+**Como sabes que não há sobreajuste?** Quatro razões: a perda treino-validação é no máximo 4%, e no teste 2,4%; a validação não piora com λ = 0,01 (só piora ligeiramente com 0,001); a curva de aprendizagem fecha com mais dados; e com etiquetas baralhadas o modelo fica ao nível do acaso na validação.
 
 **Porque é que o desempenho em `DI` é tão alto?** Por causa da `HbA1c`, que sozinha dá ROC-AUC 0,982. É um sinal real e forte, não memorização.
 
@@ -154,7 +165,7 @@ O logit é a escala em que os efeitos se somam. 0 significa "sem efeito"; +1 mul
 
 **O que é Bonferroni?** Quando se fazem muitos testes, alguns dão "significativo" por sorte. A correção torna o critério mais exigente na proporção do número de testes.
 
-**O que são os 10%?** Foi uma indicação oral do professor. Interpretei-a como "a perda relativa treino-validação não pode passar 10%", defini-o no notebook, e o modelo cumpre com folga.
+**O que são os 10%?** Foi uma indicação oral do professor: a diferença entre o desempenho no treino e no teste não deve passar 10 pontos (100% no treino e 85% no teste, por exemplo, não serve). Defini-o no notebook, e o modelo cumpre com folga (máximo 2,3 pontos).
 
 ---
 
@@ -164,16 +175,18 @@ O logit é a escala em que os efeitos se somam. 0 significa "sem efeito"; +1 mul
 - O conjunto de teste tem só 66 `DI`: diferenças pequenas em contagens (um falso positivo a mais ou a menos) não dizem muito.
 - Os intervalos de confiança e p-values do `pygam` são aproximados.
 - Há uma repetição estranha de valores exatamente iguais em várias variáveis (por exemplo, 88 doentes com `blood_pressure` igual), que a EDA já assinalava. Pode ser imputação pela mediana e convém confirmar a origem.
-- O valor de λ escolhido é o limite da grelha.
+- **O λ escolhido está no limite da grelha.** O `gridsearch` só testa os valores de λ que lhe damos, e o vencedor (0,1) é o mais baixo da lista. Isto levanta a dúvida: se o melhor está no limite, talvez houvesse um valor ainda melhor (mais baixo) fora da grelha, e o resultado dependeria de onde a grelha acaba. Como λ baixo significa curvas mais livres, o receio seria também que isso fosse sobreajuste. Para responder fiz duas coisas.
+  - **Testei λ mais baixos à parte** (secção 6.4, validação cruzada): a Log-loss de validação é 0,075 com λ = 0,1, **0,059 com λ = 0,01** e 0,072 com λ = 0,001. O melhor λ na validação está perto de 0,01, uma ordem de grandeza abaixo do que a grelha permite, e não há sobreajuste com 0,1.
+  - **Alarguei a grelha do `gridsearch` até 0,001** e voltei a correr tudo: ele escolheu 0,001, outra vez o valor mais baixo, que é pior na validação do que 0,01. O critério interno do `pygam` prefere sempre o λ mais baixo disponível, por isso alargar a grelha não elimina o problema. Com essa grelha a hipótese escolhida (`DI`) e a diferença treino-teste (máximo 2,6 pontos) mantêm-se, mas a amplitude da `HbA1c` sobe de 39 para 173 unidades de logit (quase separação a divergir), a curva da `HbA1c` deixa de ser estatisticamente necessária e a vantagem na Log-loss face à regressão logística deixa de ser significativa (p = 0,12). Por isso mantive a grelha de 0,1 a 1000, e este limite fica como ressalva.
 
 ---
 
 ## 9. O que ainda falta
 
-1. Confirmar com o professor o que significa exatamente o limite de 10%.
-2. Instalar o `pygam` no teu ambiente (`pip install pygam`), porque o kernel que usas no VS Code não o tem.
-3. Decidir se se faz commit e push do `task6_GAM.ipynb` para a main (ainda não fiz).
-4. Decidir se se atualiza o notebook da `Parte1` com o Ridge/Lasso novo do André; esse notebook ainda tem a versão antiga e texto desatualizado.
+1. Confirmar com o professor se os 10% são em pontos percentuais ou em perda relativa (o modelo cumpre nos dois casos).
+2. O kernel do VS Code já tem o `pygam` instalado (em `/private/tmp/venv`, uma pasta temporária); se mudares de ambiente, `pip install pygam` (o `pip` fez descer o `scipy` para a 1.16.3).
+3. Decidir se se junta o `task6_GAM.ipynb` à main (por agora está na branch `analysis/gabriela`).
+4. Rever e fazer commit da atualização do notebook principal da `Parte1` (`APRAU_DEN_M1B_...ipynb`). A secção Ridge/Lasso foi substituída pela versão nova do André (validação cruzada estratificada, `C = 0,05` no Lasso e `C = 0,4` no Ridge) e o texto foi reescrito com os números novos. Falta só confirmar que está bem e fazer o commit.
 
 ---
 
@@ -185,6 +198,7 @@ O logit é a escala em que os efeitos se somam. 0 significa "sem efeito"; +1 mul
 | GAM | Modelo que soma efeitos de cada variável, cada efeito pode ser curva |
 | Spline | A curva suave usada para estimar o efeito |
 | λ | Travão da curva: maior é mais suave |
+| Gridsearch | Testar vários valores de λ e ficar com o melhor |
 | EDoF | "Quanta curva" o modelo usa (1 é reta) |
 | Lasso | Regressão que põe a zero os coeficientes das variáveis pouco úteis |
 | Validação cruzada | Dividir o treino em partes e treinar/testar alternadamente |
