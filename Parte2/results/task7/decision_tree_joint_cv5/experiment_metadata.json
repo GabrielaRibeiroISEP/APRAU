@@ -1,0 +1,49 @@
+{
+    "experiment": "Decision Tree Joint CV-5",
+    "param_grid": {
+        "max_depth": [
+            3,
+            5,
+            7
+        ],
+        "min_samples_split": [
+            2,
+            10,
+            20,
+            30
+        ],
+        "min_samples_leaf": [
+            1,
+            2,
+            5,
+            10,
+            15
+        ],
+        "criterion": [
+            "gini",
+            "entropy"
+        ],
+        "ccp_alpha": [
+            0.0,
+            0.001,
+            0.005,
+            0.01
+        ]
+    },
+    "approaches": [
+        "Completo",
+        "Lasso",
+        "Lasso sem redundâncias"
+    ],
+    "n_folds": {
+        "Completo": 5,
+        "Lasso": 5,
+        "Lasso sem redundâncias": 5
+    },
+    "random_state": 42,
+    "max_gap": 0.1,
+    "sklearn_version": "1.9.1",
+    "pandas_version": "3.1.2",
+    "numpy_version": "2.5.5",
+    "data_and_code_signature": "1b98135121b46137b0ad0b5a5b779ee62df9770e2babc0b6917d4ec302168941"
+}
